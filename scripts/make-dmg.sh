@@ -46,7 +46,7 @@ if [ "${1:-}" = "--publish" ]; then
         exit 1
     fi
     gh release create "$TAG" "$DMG" "firmware/code.py" --target "$(git rev-parse HEAD)" \
-        --title "Oyster Button Box $VERSION" --notes "$(cat <<'NOTES'
+        --title "Oyster Button Box $VERSION" --notes-file - <<'NOTES'
 ## Downloads
 
 - **Oyster-Button-Helper-*.dmg**: the Mac app (macOS 13 or later, Apple silicon and Intel)
@@ -61,5 +61,4 @@ if [ "${1:-}" = "--publish" ]; then
 
 Wiring, board setup and fixes are in the [README](https://github.com/wesvasher/OysterButtonBox#readme).
 NOTES
-)"
 fi
