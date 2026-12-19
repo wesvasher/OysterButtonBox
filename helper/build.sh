@@ -1,6 +1,8 @@
 #!/bin/bash
-# Builds "Oyster Button Helper.app" and installs it in ~/Applications.
-#   helper/build.sh
+# Builds "Oyster Button Helper.app" (Apple silicon + Intel) and installs it in
+# ~/Applications.
+#   helper/build.sh               build and install
+#   helper/build.sh --no-install  only build helper/build/Oyster Button Helper.app
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -9,7 +11,10 @@ APP="build/$NAME.app"
 rm -rf build
 mkdir -p "$APP/Contents/MacOS"
 
-swiftc -O main.swift -o "$APP/Contents/MacOS/OysterButtonHelper"
+for arch in arm64 x86_64; do
+    swiftc -O -target "$arch-apple-macos13.0" main.swift -o "build/helper-$arch"
+done
+lipo -create build/helper-arm64 build/helper-x86_64 -output "$APP/Contents/MacOS/OysterButtonHelper"
 
 cat > "$APP/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
@@ -22,12 +27,18 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>1.0</string>
     <key>CFBundleVersion</key><string>1</string>
+    <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>LSUIElement</key><true/>
 </dict>
 </plist>
 PLIST
 
 codesign --force --sign - "$APP"
+
+if [ "${1:-}" = "--no-install" ]; then
+    echo "Built helper/$APP"
+    exit 0
+fi
 
 mkdir -p ~/Applications
 pkill -x OysterButtonHelper || true

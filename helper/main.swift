@@ -1,7 +1,7 @@
 // Oyster Button Helper: turns the Oyster button's F19 into a press of Claude's
 // voice mode button, from any app.
 //
-// It runs in the background with no Dock icon. F19 is caught with a system
+// It lives in the menu bar, with no Dock icon. F19 is caught with a system
 // hot key. Other apps that use F19 as a hot key may get it too. Pressing the
 // button in Claude's window needs Accessibility permission (System Settings >
 // Privacy & Security > Accessibility).
@@ -14,6 +14,7 @@
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
+import ServiceManagement
 
 // --- Settings ----------------------------------------------------------------
 let claudeBundleID = "com.anthropic.claudefordesktop"
@@ -152,6 +153,15 @@ if CommandLine.arguments.contains("--list") {
 // --- Normal run: wait for F19 ----------------------------------------------------
 NSApplication.shared.setActivationPolicy(.accessory)  // no Dock icon
 
+// Two copies would both press the button: one starting voice mode, the other
+// ending it.
+if let bundleID = Bundle.main.bundleIdentifier,
+   NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+       .contains(where: { $0.processIdentifier != getpid() }) {
+    log("Another copy is already running: quitting this one")
+    exit(0)
+}
+
 // Ask once for Accessibility permission (macOS shows its own prompt).
 let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
 if !AXIsProcessTrustedWithOptions(options) {
@@ -177,5 +187,65 @@ if status != noErr {
     log("Couldn't take F19 (error \(status)): is another app using it?")
     exit(1)
 }
+
+// The menu bar icon. The menu is rebuilt each time it opens, so it's up to date.
+final class HelperMenu: NSObject, NSMenuDelegate {
+    private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+
+    override init() {
+        super.init()
+        item.button?.image = NSImage(systemSymbolName: "mic.circle",
+                                     accessibilityDescription: "Oyster Button Helper")
+        let menu = NSMenu()
+        menu.delegate = self
+        item.menu = menu
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        if AXIsProcessTrusted() {
+            menu.addItem(withTitle: "Ready: waiting for F19", action: nil, keyEquivalent: "")
+        } else {
+            menu.addItem(withTitle: "Needs Accessibility access", action: nil, keyEquivalent: "")
+            add("Open Accessibility Settings…", #selector(openSettings), to: menu)
+        }
+        menu.addItem(.separator())
+        add("Start at Login", #selector(toggleLogin), to: menu).state =
+            SMAppService.mainApp.status == .enabled ? .on : .off
+        add("Show Log", #selector(showLog), to: menu)
+        menu.addItem(.separator())
+        add("Quit Oyster Button Helper", #selector(quit), to: menu)
+    }
+
+    @discardableResult
+    private func add(_ title: String, _ action: Selector, to menu: NSMenu) -> NSMenuItem {
+        let entry = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+        entry.target = self
+        return entry
+    }
+
+    @objc private func openSettings() {
+        NSWorkspace.shared.open(URL(string:
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+
+    @objc private func toggleLogin() {
+        do {
+            if SMAppService.mainApp.status == .enabled {
+                try SMAppService.mainApp.unregister()
+            } else {
+                try SMAppService.mainApp.register()
+            }
+        } catch {
+            log("Couldn't change Start at Login: \(error.localizedDescription)")
+            SMAppService.openSystemSettingsLoginItems()
+        }
+    }
+
+    @objc private func showLog() { NSWorkspace.shared.open(logURL) }
+    @objc private func quit() { NSApplication.shared.terminate(nil) }
+}
+
+let helperMenu = HelperMenu()
 log("Started: waiting for F19")
 NSApplication.shared.run()

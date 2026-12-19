@@ -1,12 +1,31 @@
 # Oyster Button Box
 
-One key switch on a Waveshare RP2040-Zero that acts as a USB keyboard's
-**F19** key, for starting Claude's voice mode. F19 isn't used by macOS or most
-apps, so it won't clash with anything.
+A one-button USB key that starts and ends voice mode in the Claude app for Mac.
+Build it from a Waveshare RP2040-Zero (or a compatible board) and any key switch.
 
-Each click taps F19 once. **Oyster Button Helper**, a small Mac app in
-`helper/`, catches F19 from any app and presses Claude's voice mode button: click to start voice mode, click again to end it. The board's LED
+Each click taps **F19**, a key that macOS and most apps don't use. **Oyster
+Button Helper**, a small Mac menu bar app, catches F19 from any app and presses
+Claude's voice mode button: click to start, click again to end. The board's LED
 glows purple while the switch is down.
+
+This is an independent project, not made or endorsed by Anthropic.
+
+## What you need
+
+- An RP2040-Zero board and a USB-C cable that carries data, not just power
+- A key switch or any push button, and two wires
+- A Mac with macOS 13 or later and the Claude desktop app
+
+Other RP2040 boards can work if they run CircuitPython, but their pins differ:
+see [Changing it](#changing-it).
+
+## Download
+
+Get both files from the
+[Releases page](https://github.com/wesvasher/OysterButtonBox/releases/latest):
+
+- **code.py**: the program for the board
+- **Oyster-Button-Helper-*.dmg**: the Mac app
 
 ## Wiring
 
@@ -26,37 +45,36 @@ turned on inside the chip.
 2. Copy the CircuitPython `.uf2` for the **Waveshare RP2040-Zero** onto it, from
    <https://circuitpython.org/board/waveshare_rp2040_zero/>. The drive comes
    back as `CIRCUITPY`. (Skip this if the board already runs CircuitPython.)
-3. Copy `firmware/code.py` onto `CIRCUITPY`, replacing the one there. No
-   `lib` folder is needed.
+3. Copy `code.py` onto `CIRCUITPY`, replacing the one there. If you've used the
+   board for something else, save a copy of the old one first. No `lib` folder
+   is needed.
 
 The board starts working as soon as the file is saved. The first time it's
 plugged in, macOS may open the Keyboard Setup Assistant: close it, there is
 nothing to set up.
 
-## Set up the Mac helper
+## Install the Mac app
 
-Try without the helper first: set Claude's own voice shortcut to F19 by
-pressing the button while the shortcut is recording. If that starts and ends
-voice mode everywhere you need it, skip this section.
+Try without it first: set Claude's own voice shortcut to F19 by pressing the
+button while the shortcut is recording. If that starts and ends voice mode
+everywhere you need it, you don't need the app.
 
-1. Build and install it (needs Xcode's command line tools):
-   `helper/build.sh`. It goes in `~/Applications/Oyster Button Helper.app`.
-2. Open it. It has no window or Dock icon.
-3. macOS asks to give it Accessibility access: allow it in System Settings >
-   Privacy & Security > Accessibility. After a rebuild, remove it from that
-   list and add it again.
-4. Take F19 off Claude's own shortcut settings. Otherwise both may act on the
+1. Open the DMG and drag **Oyster Button Helper** into **Applications**.
+2. Open it. macOS will say it can't verify the app, because it isn't notarized
+   by Apple.
+3. Go to **System Settings > Privacy & Security**, scroll down, and click
+   **Open Anyway**.
+4. Turn on **Oyster Button Helper** in **System Settings > Privacy & Security >
+   Accessibility**. It needs this to press the button in Claude's window.
+5. Take F19 off Claude's own shortcut settings. Otherwise both may act on the
    same press, and one could undo the other.
+6. Click the microphone icon in the menu bar and choose **Start at Login**.
 
-To start it when you log in, add it in System Settings > General > Login Items
-& Extensions. If you use a launch agent named
-`~/Library/LaunchAgents/local.oysterbuttonbox.helper.plist` instead,
-`helper/build.sh` restarts it after a rebuild.
+**Updating:** quit the app, replace it in Applications, then remove it from the
+Accessibility list with **-** and add it again.
 
-To check it without pressing anything, run
-`~/Applications/"Oyster Button Helper.app"/Contents/MacOS/OysterButtonHelper --list`:
-it prints the buttons it can see in Claude's window and which one F19 would
-press. Each press is logged in `~/Library/Logs/OysterButtonHelper.log`.
+**Uninstalling:** turn off Start at Login, quit the app from its menu, and move
+it to the Trash.
 
 ## Changing it
 
@@ -66,6 +84,7 @@ Settings are at the top of `code.py`:
 |-----------|------|
 | The pin | `KEY_PIN`, e.g. `board.GP14` |
 | The key | `KEY_CODE`: F13 is `0x68`, F14 `0x69` ... F19 `0x6E` ... F24 `0x73` |
+| The LED pin (`GP16` on the RP2040-Zero) | `board.GP16` in the `led =` line |
 | The LED colour | `LED_COLOR`; set `LED_ORDER = "GRB"` if the colour comes out wrong |
 
 ## If something is off
@@ -74,6 +93,24 @@ Settings are at the top of `code.py`:
 |---------|-----|
 | LED doesn't light when pressed | Check both switch wires; GP29 is on the row of pins marked 26-29 |
 | LED blinks red | Keyboard support is turned off: delete any `boot.py` on `CIRCUITPY` that disables `usb_hid`, then unplug and replug |
-| LED lights but Claude does nothing | Check the helper is running and has Accessibility access, then read its log |
-| Log says "no voice button found" | Claude's window must be showing a conversation. The log lists the buttons it saw: add the right name to `startLabels` or `stopLabels` in `helper/main.swift`, then rebuild |
-| Voice mode starts but the button won't end it | Run `--list` during a voice call and add the end button's name to `stopLabels` |
+| LED lights but Claude does nothing | Click the app's menu bar icon: it says whether it has Accessibility access. **Show Log** lists each press |
+| Voice mode starts and ends straight away | Claude's own shortcut is also set to F19: take it off |
+| Log says "no voice button found" | Claude's window must be open, not minimized. If it is, Claude may have renamed the button: please open an issue with the voice button's name |
+
+The log is `~/Library/Logs/OysterButtonHelper.log`. It can include chat titles
+from Claude's window, so check it before sharing it.
+
+## Build it yourself
+
+With Xcode's command line tools installed, `helper/build.sh` builds the app and
+installs it in `~/Applications`, and `scripts/make-dmg.sh` makes the DMG. The
+names of the buttons it presses are at the top of `helper/main.swift`. To list
+the buttons it can see, without pressing any:
+
+```bash
+~/Applications/"Oyster Button Helper.app"/Contents/MacOS/OysterButtonHelper --list
+```
+
+## License
+
+[MIT](LICENSE)
