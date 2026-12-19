@@ -1,0 +1,4 @@
+.DS_Store
+__pycache__/
+# Local copy of what was on the board before
+backup/
